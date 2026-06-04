@@ -1,0 +1,28 @@
+# Virtual Environment 
+venv/
+.venv/
+env/
+
+# Environment Variables & Secrets
+.env
+.streamlit/secrets.toml
+
+# Local Databases, Vector Stores & Uploads
+data/
+data/vector_store/
+data/temp/
+
+# Application logs
+logs/
+*.log
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
