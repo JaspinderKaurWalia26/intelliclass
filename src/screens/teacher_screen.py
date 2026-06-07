@@ -46,7 +46,7 @@ def teacher_dashboard():
         header_dashboard()
     with col_welcome:
         st.subheader(f"Welcome, {teacher_data['name']}")
-        if st.button("Logout", type='secondary', key='loginbackbtn', shortcut="control+backspace"):
+        if st.button("Logout", type='secondary', key='loginbackbtn', icon=':material/logout:', use_container_width=True):
             st.session_state['is_logged_in'] = False
             del st.session_state.teacher_data  # Clear teacher data from session on logout
             st.rerun()
@@ -347,15 +347,21 @@ def teacher_tab_ai_assistant():
     st.header('🤖 AI Teaching Assistant')
     st.info("Ask questions about your students' attendance, find defaulters, or get subject stats.")
 
-    # Override Streamlit's default bottom-block background to keep the chat UI transparent
+    # Style the bottom block background with a gradient fade to prevent chat messages overlapping
     st.markdown("""
         <style>
-        [data-testid="stBottomBlock"], 
+        /* Make inner containers transparent to prevent stacking gradient artifacts */
         [data-testid="stBottom"], 
         [data-testid="stBottom"] > div,
-        .stAppBottomBlockContainer,
         .stChatFloatingInputContainer {
             background: transparent !important;
+            background-color: transparent !important;
+        }
+        
+        /* Apply premium fade gradient to the outermost bottom block container */
+        [data-testid="stBottomBlock"],
+        .stAppBottomBlockContainer {
+            background: linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,1) 40%, rgba(255,255,255,1) 100%) !important;
             background-color: transparent !important;
         }
         </style>
@@ -447,6 +453,10 @@ def teacher_tab_ai_assistant():
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
+    # Add spacing at the bottom of the chat logs so scrolled messages clear the input box
+    if st.session_state.chat_messages:
+        st.space(120)
+
     if prompt := st.chat_input("E.g., Which students have below 75% attendance?"):
         st.session_state.chat_messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
@@ -485,7 +495,7 @@ def teacher_screen_login():
     with col_logo:
         header_dashboard()
     with col_welcome:
-        if st.button("Go back to Home", type='secondary', key='loginbackbtn', shortcut="control+backspace"):
+        if st.button("Go back to Home", type='secondary', key='loginbackbtn'):
             st.session_state['login_type'] = None
             st.rerun()
 
@@ -500,7 +510,7 @@ def teacher_screen_login():
     col_login_button, col_register_button = st.columns(2)
 
     with col_login_button:
-        if st.button('Login', icon=':material/passkey:', shortcut='control+enter', width='stretch'):
+        if st.button('Login', icon=':material/passkey:', width='stretch'):
             if login_teacher(teacher_username, teacher_password):
                 st.toast("Welcome back!", icon="👋")
                 time.sleep(1)
@@ -537,7 +547,7 @@ def teacher_screen_register():
     with col_logo:
         header_dashboard()
     with col_welcome:
-        if st.button("Go back to Home", type='secondary', key='loginbackbtn', shortcut="control+backspace"):
+        if st.button("Go back to Home", type='secondary', key='loginbackbtn'):
             st.session_state['login_type'] = None
             st.rerun()
 
@@ -554,7 +564,7 @@ def teacher_screen_register():
     col_register_button, col_login_button = st.columns(2)
 
     with col_register_button:
-        if st.button('Register now', icon=':material/passkey:', shortcut='control+enter', width='stretch'):
+        if st.button('Register now', icon=':material/passkey:', width='stretch'):
             success, message = register_teacher(teacher_username, teacher_name, teacher_password, teacher_password_confirm)
             if success:
                 st.success(message)

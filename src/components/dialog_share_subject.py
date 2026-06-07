@@ -6,7 +6,7 @@ import io
 @st.dialog("Share Class Link")
 def share_subject_dialog(subject_name, subject_code):
     # Build the join URL using the subject code as a query parameter
-    app_domain = "https://aiattendancesystem-9tp73pg7fzhdtgzwfqcp3w.streamlit.app/"
+    app_domain = "https://intelliclass-94sqnz4kpwfteymzu2ruep.streamlit.app/"
     join_url = f"{app_domain}/?join-code={subject_code}"
 
     st.header("Scan to Join")

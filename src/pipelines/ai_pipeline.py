@@ -15,13 +15,79 @@ logger = setup_logger("ai_pipeline")
 load_dotenv()
 
 
+def _clean_parsed_arguments(args: dict) -> dict:
+    """Cleans parsed arguments, limiting length and deduplicating word repetitions."""
+    if not isinstance(args, dict):
+        return {}
+    cleaned = {}
+    for k, v in args.items():
+        if isinstance(v, str):
+            # Strip trailing quotes, braces, brackets and whitespace that might be leftover from truncation/repair
+            v_clean = re.sub(r'["\'\}\]\s]+$', '', v)
+            # Limit the query length to prevent embedding/token limit issues
+            if len(v_clean) > 200:
+                v_clean = v_clean[:200].strip()
+            words = v_clean.split()
+            seen_words = []
+            for word in words:
+                if len(seen_words) > 0 and word == seen_words[-1]:
+                    continue
+                seen_words.append(word)
+            v_clean = " ".join(seen_words)
+            cleaned[k] = v_clean
+        else:
+            cleaned[k] = v
+    return cleaned
+
+
+def _parse_arguments_safely(raw_args: str) -> dict:
+    """Safely parses JSON arguments from LLM output, handling unterminated/truncated formats."""
+    if not raw_args:
+        return {}
+    
+    raw_args_stripped = raw_args.strip()
+    
+    # 1. Attempt standard JSON parsing
+    try:
+        parsed = json.loads(raw_args_stripped)
+        if isinstance(parsed, dict):
+            return _clean_parsed_arguments(parsed)
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Attempt to repair truncated/unterminated JSON by appending closing quotes/braces
+    repairs = [
+        raw_args_stripped + '"}}',
+        raw_args_stripped + '"}',
+        raw_args_stripped + '}',
+        raw_args_stripped + ']',
+    ]
+    for repaired_str in repairs:
+        try:
+            parsed = json.loads(repaired_str)
+            if isinstance(parsed, dict):
+                return _clean_parsed_arguments(parsed)
+        except json.JSONDecodeError:
+            continue
+
+    # 3. Fallback to regex extraction for the "query" key
+    query_match = re.search(r'"query"\s*:\s*"(.*)', raw_args_stripped)
+    if query_match:
+        val = query_match.group(1)
+        val_clean = re.sub(r'["\'\}\]\s]+$', '', val)
+        val_clean = val_clean.replace('\\"', '"').replace('\\\\', '\\')
+        return _clean_parsed_arguments({"query": val_clean})
+
+    return {}
+
+
 # Guardrail Model Configuration
 # Uses Groq's smallest/fastest model exclusively for guardrail calls so the
 # added latency is under ~150 ms — virtually imperceptible to the end user.
 _GUARDRAIL_MODEL = "llama-3.1-8b-instant"
 
 
-def _run_input_guardrail(query: str, api_key: str) -> bool:
+def _run_input_guardrail(query: str, api_key: str, history: list = None) -> bool:
     """
     INPUT GUARDRAIL — 3-tier hybrid classifier (keyword → fuzzy → LLM).
 
@@ -48,9 +114,11 @@ def _run_input_guardrail(query: str, api_key: str) -> bool:
         "good morning", "good afternoon", "good evening", "bye", "goodbye",
         "syllabus", "course", "material", "policy", "guideline", "grading",
         "exam", "question", "test", "quiz", "definition", "concept", "chapter",
-        "unit", "topic", "lecture", "slide", "handout"
+        "unit", "topic", "lecture", "slide", "handout",
+        "pdf", "file", "document", "upload", "uploaded", "notes", "textbook",
+        "slides", "book", "paper"
     ]
-    if any(kw in q for kw in _ALLOW_KEYWORDS):
+    if any(re.search(r'\b' + re.escape(kw) + r'\b', q) for kw in _ALLOW_KEYWORDS):
         logger.info(f"[INPUT GUARDRAIL] TIER-1 ALLOW (keyword) for: '{q[:80]}'")
         return True
 
@@ -90,12 +158,26 @@ def _run_input_guardrail(query: str, api_key: str) -> bool:
     # TIER 3 — LLM fallback (~100 ms): only for ambiguous queries
     # ------------------------------------------------------------------
     logger.info(f"[INPUT GUARDRAIL] TIER-3 LLM check for ambiguous query: '{q[:80]}'")
+    
+    history_str = ""
+    if history:
+        # Format the last few turns (up to 4 messages) to provide conversation context
+        recent_history = history[-4:]
+        history_str = "Recent conversation history:\n"
+        for msg in recent_history:
+            role = "User" if msg.get("role") == "user" else "Assistant"
+            content = msg.get("content", "")
+            history_str += f"{role}: {content}\n"
+        history_str += "\n"
+
     classification_prompt = (
         "You are a strict query classifier for an AI Teaching Assistant and student attendance management system. "
-        "Decide if the user's message is related to student attendance, subject enrollment, "
-        "academic stats, course materials (like syllabus, grading rules, class policies, lecture notes, textbook chapters), exam/practice questions, or greetings. "
-        "Reply with ONLY '1' if related, '0' if completely unrelated.\n\n"
-        f"User message: \"{query}\""
+        "Decide if the user's latest message is related to student attendance, subject enrollment, "
+        "academic stats, course materials (like syllabus, grading rules, class policies, lecture notes, textbook chapters), "
+        "uploaded PDF/documents, exam/practice questions, or greetings.\n\n"
+        f"{history_str}"
+        f"Latest User message: \"{query}\"\n\n"
+        "Reply with ONLY '1' if related (or if it is a follow-up question/request in context to the history), '0' if completely unrelated."
     )
     try:
         guardrail_llm = ChatGroq(
@@ -405,7 +487,9 @@ def chat_with_agent(teacher_id, messages, api_key):
             break
 
     if latest_user_query:
-        is_in_scope = _run_input_guardrail(latest_user_query, api_key)
+        # Pass preceding history context to help resolve follow-up questions
+        history_context = messages[:-1] if len(messages) > 1 else None
+        is_in_scope = _run_input_guardrail(latest_user_query, api_key, history_context)
         if not is_in_scope:
             logger.info(f"[INPUT GUARDRAIL] BLOCKED out-of-scope query: '{latest_user_query[:80]}'")
             return (
@@ -448,7 +532,7 @@ def chat_with_agent(teacher_id, messages, api_key):
 
     @tool
     def query_course_materials_tool(query: str) -> str:
-        """Search and retrieve information from uploaded course materials (syllabus, textbooks, notes, handouts, lesson plans, grading criteria, lecture slides, study documents, etc.) using semantic search. Use this tool whenever the user asks about course topics, syllabus rules, grading, exams, homework, textbook content, study/important questions, definitions, or any details contained within the uploaded files."""
+        """Search and retrieve information from uploaded course materials (syllabus, textbooks, notes, handouts, lesson plans, grading criteria, lecture slides, study documents, etc.) using semantic search. Use this tool whenever the user asks about course topics, syllabus rules, grading, exams, homework, textbook content, study/important questions, definitions, or references 'pdf', 'file', 'document', 'uploaded materials', 'what is it about'. Keep the search query concise, direct, and under 10 words. Do not repeat words or phrases."""
         from src.pipelines.rag_pipeline import ChromaStoreManager
         store = ChromaStoreManager()
         docs = store.retrieve(query, f"teacher_{teacher_id}", top_k=4)
@@ -478,12 +562,14 @@ def chat_with_agent(teacher_id, messages, api_key):
         "You are a helpful teaching assistant AI. You analyze attendance data and answer questions using uploaded course materials (like syllabi, textbooks, and notes). "
         "For attendance and academic database queries, you MUST use the database query tools. "
         "For questions about course policies, grading rules, exam criteria, syllabus content, lecture schedules, textbook contents, study concepts, definitions, or questions from the files, you MUST use the `query_course_materials_tool` to search the uploaded files. "
+        "If the user mentions 'pdf', 'document', 'file', 'materials', or asks 'what is it about', assume they are referring to the uploaded course materials and use the `query_course_materials_tool` to check the files first before giving any generic/general knowledge answers. "
         "You can combine tools if the user asks a hybrid question (e.g., combining attendance thresholds from the syllabus with student records from the database). "
         "If the user's question is completely unrelated to student attendance, subjects, academic statistics, or course materials (e.g., greetings, weather, general knowledge, small talk), DO NOT call any tools. "
         "Instead, directly answer the user in a polite and helpful manner in plain text. "
         "DO NOT ask clarifying questions if a tool can provide the general answer. "
         "Never guess, make up, or hallucinate any student names, subject names, percentages, numbers, or policy/textbook details. "
         "Always rely strictly on the tools to retrieve database and document content. "
+        "When calling query_course_materials_tool, provide a search query that is concise, focused, and under 10 words. Do not repeat phrases or get stuck in a loop. "
         "You MUST ALWAYS respond strictly in English."
     )
 
@@ -512,7 +598,7 @@ def chat_with_agent(teacher_id, messages, api_key):
                 if function_tag_regex_matches:
                     parsed_function_name = function_tag_regex_matches[0].group(1).strip()
                     raw_args = function_tag_regex_matches[0].group(2)
-                    parsed_function_arguments = json.loads(raw_args.strip()) if raw_args else {}
+                    parsed_function_arguments = _parse_arguments_safely(raw_args)
 
                     logger.info(f"Parsed fallback function call: '{parsed_function_name}' with args: {parsed_function_arguments}")
                     matched_fallback_tool = next((available_tool for available_tool in registered_tools_list if available_tool.name == parsed_function_name), None)
@@ -539,7 +625,7 @@ def chat_with_agent(teacher_id, messages, api_key):
             if function_tag_regex_matches:
                 parsed_function_name = function_tag_regex_matches[0].group(1).strip()
                 raw_args = function_tag_regex_matches[0].group(2)
-                parsed_function_arguments = json.loads(raw_args.strip()) if raw_args else {}
+                parsed_function_arguments = _parse_arguments_safely(raw_args)
 
                 logger.info(f"Parsed manually-hallucinated function call: '{parsed_function_name}' with args: {parsed_function_arguments}")
                 matched_fallback_tool = next((available_tool for available_tool in registered_tools_list if available_tool.name == parsed_function_name), None)

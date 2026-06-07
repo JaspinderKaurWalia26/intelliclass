@@ -169,15 +169,21 @@ def render_student_study_room_tab(student_id: int):
     else:
         st.sidebar.info("No study notes uploaded yet. Drag one above to start!")
 
-    # Override Streamlit's default bottom-block background to keep the chat UI transparent
+    # Style the bottom block background with a gradient fade to prevent chat messages overlapping
     st.markdown("""
         <style>
-        [data-testid="stBottomBlock"], 
+        /* Make inner containers transparent to prevent stacking gradient artifacts */
         [data-testid="stBottom"], 
         [data-testid="stBottom"] > div,
-        .stAppBottomBlockContainer,
         .stChatFloatingInputContainer {
             background: transparent !important;
+            background-color: transparent !important;
+        }
+        
+        /* Apply premium fade gradient to the outermost bottom block container */
+        [data-testid="stBottomBlock"],
+        .stAppBottomBlockContainer {
+            background: linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,1) 40%, rgba(255,255,255,1) 100%) !important;
             background-color: transparent !important;
         }
         </style>
@@ -191,6 +197,10 @@ def render_student_study_room_tab(student_id: int):
     for message in st.session_state.rag_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+
+    # Add spacing at the bottom of the chat logs so scrolled messages clear the input box
+    if st.session_state.rag_messages:
+        st.space(120)
 
     if prompt := st.chat_input("E.g., Summarize Chapter 2, or Ask me 5 questions about this PDF"):
         st.session_state.rag_messages.append({"role": "user", "content": prompt})
@@ -220,7 +230,7 @@ def student_dashboard():
         header_dashboard()
     with col_welcome:
         st.subheader(f"Welcome, {student_data['name']}")
-        if st.button("Logout", type='secondary', key='loginbackbtn', shortcut="control+backspace"):
+        if st.button("Logout", type='secondary', key='loginbackbtn', icon=':material/logout:', use_container_width=True):
             st.session_state['is_logged_in'] = False
             del st.session_state.student_data  # Clear student data from session on logout
             st.rerun()
@@ -266,7 +276,7 @@ def student_screen():
     with col_header:
         header_dashboard()
     with col_action:
-        if st.button("Go back to Home", type='secondary', key='loginbackbtn', shortcut="control+backspace"):
+        if st.button("Go back to Home", type='secondary', key='loginbackbtn'):
             st.session_state['login_type'] = None
             st.rerun()
 
