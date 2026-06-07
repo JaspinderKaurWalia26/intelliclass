@@ -453,9 +453,7 @@ def teacher_tab_ai_assistant():
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    # Add spacing at the bottom of the chat logs so scrolled messages clear the input box
-    if st.session_state.chat_messages:
-        st.space(120)
+
 
     if prompt := st.chat_input("E.g., Which students have below 75% attendance?"):
         st.session_state.chat_messages.append({"role": "user", "content": prompt})

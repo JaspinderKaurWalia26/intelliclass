@@ -198,9 +198,7 @@ def render_student_study_room_tab(student_id: int):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    # Add spacing at the bottom of the chat logs so scrolled messages clear the input box
-    if st.session_state.rag_messages:
-        st.space(120)
+
 
     if prompt := st.chat_input("E.g., Summarize Chapter 2, or Ask me 5 questions about this PDF"):
         st.session_state.rag_messages.append({"role": "user", "content": prompt})
