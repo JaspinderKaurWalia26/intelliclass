@@ -19,14 +19,16 @@ def subject_card(name, code, section, stats=None, footer_callback=None):
     attendance_pct = None
     border_color = "#4F46E5"  # Default indigo border
     if stats and len(stats) >= 2:
-        try:
-            total = int(stats[0][2])   # First stat = Total Classes
-            attended = int(stats[1][2])  # Second stat = Attended
-            if total > 0:
-                attendance_pct = (attended / total) * 100
-                border_color, _, _, _ = _get_attendance_color(attendance_pct)
-        except (ValueError, TypeError, IndexError):
-            pass
+        # Only calculate attendance if the stats labels are 'Total Classes' and 'Attended'
+        if stats[0][1] == 'Total Classes' and stats[1][1] == 'Attended':
+            try:
+                total = int(stats[0][2])   
+                attended = int(stats[1][2])  
+                if total > 0:
+                    attendance_pct = (attended / total) * 100
+                    border_color, _, _, _ = _get_attendance_color(attendance_pct)
+            except (ValueError, TypeError, IndexError):
+                pass
 
     html = f"""
         <div style="background:white; border-left: 5px solid {border_color}; padding:20px 24px; border-radius: 0 16px 16px 0; border-top: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; margin-bottom:16px;">
