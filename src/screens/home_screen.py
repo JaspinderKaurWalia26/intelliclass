@@ -41,11 +41,11 @@ def home_screen():
     # ── Page heading ───────────────────────────────────────────────────────
     st.markdown("""
         <div style='text-align:center; margin-top:-10px; margin-bottom:18px;'>
-            <p style='color:#ffffff; font-size:18px; letter-spacing:2px;
+            <p style='color:#3730a3; font-size:18px; letter-spacing:2px;
                       font-weight:600; font-family:Outfit,sans-serif; margin:0;'>
                 Select your role to continue
             </p>
-            <p style='color:rgba(255,255,255,0.55); font-size:13px;
+            <p style='color:#6366f1; font-size:13px;
                       font-family:Outfit,sans-serif; margin:4px 0 0 0;'>
                 Choose your role and your personalised experience awaits
             </p>

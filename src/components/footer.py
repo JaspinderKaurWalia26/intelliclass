@@ -5,7 +5,7 @@ def footer_home():
     # Render a centered light-indigo-text footer for the home page
     st.markdown("""
         <div style="margin-top:2rem; display:flex; gap:6px; justify-content:center; align-items:center">
-            <p style="font-weight:bold; color:#c7d2fe; margin:0; font-family:'Outfit', sans-serif;">
+            <p style="font-weight:bold; color:#4338ca; margin:0; font-family:'Outfit', sans-serif;">
                 Powered by AI, crafted by Jaspinder Kaur 🎓
             </p>
         </div>

@@ -8,7 +8,7 @@ def style_background_home():
 
             /* Home Screen Background */
             .stApp {
-                background: #4F46E5 !important;
+                background: #EEF2FF !important;
             }
 
             /* Student & Teacher Cards */
